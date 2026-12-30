@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="pt-PT" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TERMINAL CONFIDENCIAL // SETOR OMEGA-9</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Share Tech Mono & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        mono: ['"JetBrains Mono"', 'monospace'],
+                        display: ['"Share Tech Mono"', 'monospace'],
+                    },
+                    colors: {
+                        obsidian: '#050806',
+                        phosphor: '#00ff66',
+                        phosphorDim: 'rgba(0, 255, 102, 0.15)',
+                        amberAlert: '#ffb000',
+                        redAlert: '#ff3333',
+                    },
+                    animation: {
+                        'pulse-fast': 'pulse 1s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'scanline': 'scanline 8s linear infinite',
+                        'flicker': 'flicker 0.15s infinite',
+                    },
+                    keyframes: {
+                        scanline: {
+                            '0%': { transform: 'translateY(-100%)' },
+                            '100%': { transform: 'translateY(100vh)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Fundo com grelha subtil e scanlines retro-futuristas */
+        body {
+            background-color: #030604;
+            background-image: 
+                linear-gradient(rgba(0, 255, 102, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 255, 102, 0.03) 1px, transparent 1px);
+            background-size: 32px 32px;
+            color: #00ff66;
+            font-family: 'JetBrains Mono', monospace;
+            overflow-x: hidden;
+        }
+
+        /* Efeito CRT Scanlines */
+        .crt-overlay {
+            background: linear-gradient(
+                to bottom,
+                rgba(255,255,255,0),
+                rgba(255,255,255,0) 50%,
+                rgba(0,0,0,0.22) 50%,
+                rgba(0,0,0,0.22)
+            );
+            background-size: 100% 4px;
+            pointer-events: none;
+        }
+
+        .glow-text {
+            text-shadow: 0 0 8px rgba(0, 255, 102, 0.55);
+        }
+        .glow-amber {
+            text-shadow: 0 0 8px rgba(255, 176, 0, 0.6);
+        }
+        .glow-red {
+            text-shadow: 0 0 10px rgba(255, 51, 51, 0.8);
+        }
+
+        /* Estilo das barras de texto [REDIGIDO] */
+        .redacted {
+            background-color: #00ff66;
+            color: #00ff66;
+            padding: 0 4px;
+            border-radius: 2px;
+            cursor: pointer;
+            transition: all 0.25s ease;
+            user-select: none;
+            display: inline-block;
+        }
+        .redacted:hover, .redacted.revealed {
+            background-color: rgba(0, 255, 102, 0.15);
+            color: #e6fff0;
+            text-shadow: 0 0 6px rgba(0, 255, 102, 0.5);
+            border-bottom: 1px dashed #00ff66;
+        }
+
+        /* Scrollbar personalizada estilo terminal */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #050a07;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(0, 255, 102, 0.35);
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(0, 255, 102, 0.7);
+        }
+
+        /* Janela Maximizada */
+        .window-maximized {
+            position: fixed !important;
+            top: 44px !important;
+            left: 12px !important;
+            right: 12px !important;
+            bottom: 44px !important;
+            z-index: 60 !important;
+            width: auto !important;
+            height: auto !important;
+            margin: 0 !important;
+        }
+
+        /* Toggle Switch Customizado */
+        .toggle-checkbox:checked {
+            right: 0;
+            border-color: #00ff66;
+        }
+        .toggle-checkbox:checked + .toggle-label {
+            background-color: rgba(0, 255, 102, 0.25);
+            border-color: #00ff66;
+        }
+        .toggle-checkbox-red:checked + .toggle-label-red {
+            background-color: rgba(255, 51, 51, 0.35);
+            border-color: #ff3333;
+        }
+
+        /* Efeito de alerta vermelho no ecrã todo */
+        .self-destruct-active {
+            box-shadow: inset 0 0 120px rgba(255, 0, 0, 0.45);
+            animation: pulse-bg 1s infinite alternate;
+        }
+        @keyframes pulse-bg {
+            from { border-color: rgba(255, 51, 51, 0.3); }
+            to { border-color: rgba(255, 51, 51, 1); }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col relative selection:bg-phosphor selection:text-black">
+
+    <!-- Camada CRT Scanlines & Linha de Varredura -->
+    <div class="fixed inset-0 crt-overlay z-50 pointer-events-none"></div>
+    <div class="fixed inset-x-0 h-16 bg-gradient-to-b from-transparent via-phosphor/5 to-transparent pointer-events-none z-50 animate-scanline"></div>
+
+    <!-- ===================================================================== -->
+    <!-- 1. ECRÃ DE AUTENTICAÇÃO / DESENCRIPTAÇÃO INICIAL                       -->
+    <!-- ===================================================================== -->
+    <div id="auth-screen" class="fixed inset-0 z-[100] bg-[#020403] flex items-center justify-center p-4">
+        <div class="w-full max-w-lg border border-phosphor/60 bg-black/90 rounded-lg shadow-[0_0_40px_rgba(0,255,102,0.15)] overflow-hidden relative">
+            <!-- Barra de Título Auth -->
+            <div class="bg-phosphor/10 border-b border-phosphor/40 px-4 py-2 flex items-center justify-between">
+                <div class="flex items-center gap-2 text-xs tracking-widest uppercase">
+                    <span class="w-2.5 h-2.5 rounded-full bg-redAlert animate-pulse"></span>
+                    <span class="font-display glow-text">GATEWAY QUÂNTICO // ACESSO RESTRITO</span>
+                </div>
+                <span class="text-[10px] text-amberAlert">NÍVEL 5: OLHOS APENAS</span>
+            </div>
+
+            <div class="p-6 md:p-8 space-y-6">
+                <!-- Emblema ASCII / SVG -->
+                <div class="flex flex-col items-center text-center space-y-3">
+                    <div class="w-16 h-16 rounded-full border-2 border-phosphor/70 flex items-center justify-center shadow-[0_0_20px_rgba(0,255,102,0.25)] relative">
+                        <svg class="w-9 h-9 text-phosphor" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="text-xl md:text-2xl font-display tracking-[0.2em] text-phosphor glow-text">BLACK-SITE OMEGA-9</h1>
+                        <p class="text-xs text-phosphor/70 mt-1">DIREÇÃO DE OPERAÇÕES ESPACIAIS & ANOMALIAS</p>
+                    </div>
+                </div>
+
+                <!-- Formulário de Senha -->
+                <div class="space-y-3">
+                    <label for="access-code" class="block text-xs uppercase tracking-widest text-amberAlert">
+                        &gt; Insira a Chave de Desencriptação:
+                    </label>
+                    <input 
+                        type="password" 
+                        id="access-code" 
+                        placeholder="********"
+                        autocomplete="off"
+                        class="w-full bg-obsidian border border-phosphor/50 rounded px-4 py-3 text-center text-lg tracking-[0.3em] text-phosphor focus:outline-none focus:border-phosphor focus:shadow-[0_0_15px_rgba(0,255,102,0.3)] uppercase"
+                    >
+                    <p id="auth-error" class="text-xs text-redAlert text-center hidden">
+                        [ERRO] Chave inválida. Tentativa registada no log orbital.
+                    </p>
+                    <div class="text-[11px] text-phosphor/60 text-center bg-phosphor/5 border border-phosphor/20 rounded py-1.5 px-2">
+                        Dica de acesso autorizada: <button type="button" onclick="fillCode('OMEGA-9')" class="underline text-amberAlert hover:text-phosphor font-bold cursor-pointer">OMEGA-9</button>
+                    </div>
+                </div>
+
+                <!-- Botões de Ação -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                    <button 
+                        onclick="verifyAccess()"
+                        class="w-full bg-phosphor/20 hover:bg-phosphor hover:text-black border border-phosphor text-phosphor font-bold py-2.5 px-4 rounded transition-all uppercase tracking-wider text-xs cursor-pointer shadow-[0_0_10px_rgba(0,255,102,0.2)]"
+                    >
+                        Desencriptar Sistema
+                    </button>
+                    <button 
+                        onclick="bypassAccess()"
+                        class="w-full bg-amberAlert/15 hover:bg-amberAlert hover:text-black border border-amberAlert text-amberAlert font-bold py-2.5 px-4 rounded transition-all uppercase tracking-wider text-xs cursor-pointer"
+                    >
+                        Acesso de Emergência / Bypass
+                    </button>
+                </div>
+
+                <div class="text-[10px] text-phosphor/50 text-center border-t border-phosphor/20 pt-3">
+                    AVISO: Toda a atividade neste terminal é encriptada via túnel quântico TOR-Q9. A fuga de dados resultará na ativação do Protocolo Eclipse.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 2. BARRA SUPERIOR DO SISTEMA (MENU OS)                                -->
+    <!-- ===================================================================== -->
+    <header class="sticky top-0 z-40 bg-[#040906]/95 backdrop-blur border-b border-phosphor/40 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs shadow-[0_2px_15px_rgba(0,255,102,0.1)]">
+        <!-- Menu Esquerdo -->
+        <div class="flex items-center gap-1 sm:gap-3 flex-wrap">
+            <div class="flex items-center gap-1.5 pr-2 border-r border-phosphor/30 font-display text-sm tracking-widest glow-text">
+                <span class="w-2 h-2 rounded-full bg-phosphor animate-pulse"></span>
+                <span>OMEGA-OS v9.4</span>
+            </div>
+            
+            <nav class="flex items-center gap-1 sm:gap-2">
+                <button onclick="showSystemToast('Diretório raiz encriptado: /mnt/sector51/omega')" class="px-2 py-1 rounded hover:bg-phosphor/20 transition cursor-pointer">Ficheiro</button>
+                <button onclick="restoreAllWindows()" class="px-2 py-1 rounded hover:bg-phosphor/20 transition cursor-pointer">Operações</button>
+                <button onclick="showSystemToast('Cifra ativa: AES-4096-QUANTUM + Kyber-1024')" class="px-2 py-1 rounded hover:bg-phosphor/20 transition cursor-pointer">Encriptação</button>
+                <button onclick="showSystemToast('Saltos da Rede Fantasma: Lisboa → Reykjavik → Órbita Baixa')" class="px-2 py-1 rounded hover:bg-phosphor/20 transition cursor-pointer">Rede Fantasma</button>
+                <button onclick="focusTerminalWithHelp()" class="px-2 py-1 rounded hover:bg-phosphor/20 transition cursor-pointer">Ajuda</button>
+            </nav>
+        </div>
+
+        <!-- Indicadores Direitos -->
+        <div class="flex items-center gap-3 text-[11px] ml-auto">
+            <div class="hidden md:flex items-center gap-1.5 px-2 py-0.5 rounded bg-phosphor/10 border border-phosphor/40">
+                <span class="w-1.5 h-1.5 rounded-full bg-phosphor animate-ping"></span>
+                <span class="font-semibold tracking-wider">LIGAÇÃO TOR/QUANTUM: ATIVA</span>
+            </div>
+
+            <div id="threat-badge" class="px-2 py-0.5 rounded bg-amberAlert/15 border border-amberAlert/60 text-amberAlert font-bold tracking-wider">
+                AMEAÇA: ÂMBAR
+            </div>
+
+            <div class="flex items-center gap-2 border-l border-phosphor/30 pl-2 font-mono">
+                <span id="clock-local" class="text-phosphor" title="Hora Local">--:--:--</span>
+                <span class="text-phosphor/40">|</span>
+                <span id="clock-utc" class="text-phosphor/80" title="Hora UTC">--:--:-- UTC</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Notificação Flutuante (Toast) -->
+    <div id="sys-toast" class="fixed top-12 right-4 z-[80] hidden bg-black/95 border border-phosphor text-phosphor text-xs px-4 py-2.5 rounded shadow-[0_0_20px_rgba(0,255,102,0.3)] max-w-sm">
+        <span class="text-amberAlert font-bold mr-1">[SYS]</span>
+        <span id="sys-toast-msg"></span>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 3. ÁREA DE TRABALHO PRINCIPAL (GRID DE JANELAS)                       -->
+    <!-- ===================================================================== -->
+    <main id="desktop-area" class="flex-1 p-3 md:p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+        <!-- =============================================================== -->
+        <!-- JANELA 1: DOSSIÊS CLASSIFICADOS (Texto Redigido Interativo)     -->
+        <!-- =============================================================== -->
+        <section id="win-dossiers" class="window-panel lg:col-span-7 border border-phosphor/50 bg-[#040906]/90 rounded-md shadow-[0_0_25px_rgba(0,255,102,0.08)] flex flex-col overflow-hidden transition-all">
+            <!-- Barra de Título -->
+            <div class="bg-phosphor/15 border-b border-phosphor/40 px-3 py-1.5 flex items-center justify-between select-none">
+                <div class="flex items-center gap-2 text-xs font-bold tracking-wider">
+                    <span class="text-amberAlert">◈</span>
+                    <span>ARQUIVO CONFIDENCIAL // DOSSIÊS CLASSIFICADOS</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <button onclick="minimizeWindow('win-dossiers')" title="Minimizar" class="w-5 h-5 flex items-center justify-center rounded border border-phosphor/40 hover:bg-phosphor/20 text-[10px] cursor-pointer">_</button>
+                    <button onclick="toggleMaximize('win-dossiers')" title="Maximizar" class="w-5 h-5 flex items-center justify-center rounded border border-phosphor/40 hover:bg-phosphor/20 text-[10px] cursor-pointer">□</button>
+                    <button onclick="closeWindow('win-dossiers')" title="Fechar" class="w-5 h-5 flex items-center justify-center rounded border border-redAlert/50 text-redAlert hover:bg-redAlert hover:text-white text-[10px] cursor-pointer">×</button>
+                </div>
+            </div>
+
+            <!-- Conteúdo da Janela -->
+            <div class="window-body flex flex-col flex-1">
+                <!-- Abas -->
+                <div class="flex border-b border-phosphor/30 bg-black/50 text-xs overflow-x-auto">
+                    <button onclick="switchDossier('horizonte')" id="tab-horizonte" class="dossier-tab px-4 py-2 border-r border-phosphor/30 bg-phosphor/20 text-phosphor font-bold whitespace-nowrap cursor-pointer">
+                        Projeto Horizonte
+                    </button>
+                    <button onclick="switchDossier('51pt')" id="tab-51pt" class="dossier-tab px-4 py-2 border-r border-phosphor/30 hover:bg-phosphor/10 text-phosphor/70 whitespace-nowrap cursor-pointer">
+                        Dossiê 51-PT
+                    </button>
+                    <button onclick="switchDossier('eclipse')" id="tab-eclipse" class="dossier-tab px-4 py-2 border-r border-phosphor/30 hover:bg-phosphor/10 text-phosphor/70 whitespace-nowrap cursor-pointer">
+                        Protocolo Eclipse
+                    </button>
+                </div>
+
+                <!-- Corpo do Dossiê -->
+                <div class="p-4 text-xs md:text-sm leading-relaxed space-y-4 overflow-y-auto max-h-[380px]">
+                    <div class="flex items-center justify-between text-[11px] border-b border-phosphor/20 pb-2">
+                        <span class="text-amberAlert font-bold">INSTRUÇÃO: Passe o rato ou clique nos blocos verdes para desclassificar.</span>
+                        <button onclick="revealAllRedacted()" class="underline hover:text-amberAlert cursor-pointer">[REVELAR TUDO]</button>
+                    </div>
+
+                    <!-- Dossiê: Projeto Horizonte -->
+                    <div id="content-horizonte" class="dossier-content space-y-3">
+                        <div class="text-amberAlert font-display text-base tracking-widest">REF: PH-2026-ALPHA // CLASSIFICAÇÃO: TOP SECRET</div>
+                        <p>
+                            A 14 de outubro de 2025, os sensores de espaço profundo na estação de <span class="redacted" onclick="this.classList.toggle('revealed')">Santa Luzia, Portugal</span> detetaram uma transmissão não-humana modulada em frequências quânticas originária do quadrante <span class="redacted" onclick="this.classList.toggle('revealed')">Kepler-186f</span>.
+                        </p>
+                        <p>
+                            O sinal continha um algoritmo de propulsão gravitacional designado internamente como <span class="redacted" onclick="this.classList.toggle('revealed')">Motor de Dobra Zero</span>. Os testes preliminares realizados no hangar subterrâneo indicam uma redução de <span class="redacted" onclick="this.classList.toggle('revealed')">99,84% da massa inercial</span>.
+                        </p>
+                        <div class="p-3 bg-phosphor/5 border-l-2 border-amberAlert text-xs">
+                            <span class="text-amberAlert font-bold">NOTA DO DIRETOR:</span> Se a equipa da estação civil questionar as oscilações magnéticas na rede elétrica local, ativar a narrativa de <span class="redacted" onclick="this.classList.toggle('revealed')">tempestade solar geomagnética</span>.
+                        </div>
+                    </div>
+
+                    <!-- Dossiê: Dossiê 51-PT -->
+                    <div id="content-51pt" class="dossier-content space-y-3 hidden">
+                        <div class="text-amberAlert font-display text-base tracking-widest">REF: PT-51-ATLÂNTICO // BLACK-SITE SUBMARINO</div>
+                        <p>
+                            A estrutura recuperada a 4.200 metros de profundidade ao largo dos <span class="redacted" onclick="this.classList.toggle('revealed')">Açores</span> permanece intacta e apresenta uma liga metálica que regenera micro-fissuras quando exposta a <span class="redacted" onclick="this.classList.toggle('revealed')">radiação gama</span>.
+                        </p>
+                        <p>
+                            O único tripulante biológico recuperado encontra-se em estase criogénica no <span class="redacted" onclick="this.classList.toggle('revealed')">Nível -9 do Complexo Omega</span> e comunica apenas através de padrões matemáticos primos em intervalos de <span class="redacted" onclick="this.classList.toggle('revealed')">3,14159 segundos</span>.
+                        </p>
+                    </div>
+
+                    <!-- Dossiê: Protocolo Eclipse -->
+                    <div id="content-eclipse" class="dossier-content space-y-3 hidden">
+                        <div class="text-redAlert font-display text-base tracking-widest">REF: ECLIPSE-ZERO // CONTINGÊNCIA FINAL</div>
+                        <p>
+                            Em caso de intrusão hostil confirmada ou compromisso total da rede fantasma, o sistema executará a <span class="redacted" onclick="this.classList.toggle('revealed')">limpeza térmica dos servidores quânticos</span> e o redirecionamento orbital do satélite <span class="redacted" onclick="this.classList.toggle('revealed')">SENTINELA-04</span>.
+                        </p>
+                        <p>
+                            Todos os agentes destacados deverão abandonar os seus postos, destruir os tokens biométricos e assumir as identidades secundárias armazenadas no cofre <span class="redacted" onclick="this.classList.toggle('revealed')">VALKYRIE-7</span>.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- JANELA 2: PAINEL DE CONTROLO & AUTODESTRUIÇÃO                   -->
+        <!-- =============================================================== -->
+        <section id="win-controls" class="window-panel lg:col-span-5 border border-phosphor/50 bg-[#040906]/90 rounded-md shadow-[0_0_25px_rgba(0,255,102,0.08)] flex flex-col overflow-hidden transition-all">
+            <div class="bg-phosphor/15 border-b border-phosphor/40 px-3 py-1.5 flex items-center justify-between select-none">
+                <div class="flex items-center gap-2 text-xs font-bold tracking-wider">
+                    <span class="text-phosphor">⚙</span>
+                    <span>PAINEL DE CONTROLO // SISTEMAS CRÍTICOS</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <button onclick="minimizeWindow('win-controls')" class="w-5 h-5 flex items-center justify-center rounded border border-phosphor/40 hover:bg-phosphor/20 text-[10px] cursor-pointer">_</button>
+                    <button onclick="toggleMaximize('win-controls')" class="w-5 h-5 flex items-center justify-center rounded border border-phosphor/40 hover:bg-phosphor/20 text-[10px] cursor-pointer">□</button>
+                    <button onclick="closeWindow('win-controls')" class="w-5 h-5 flex items-center justify-center rounded border border-redAlert/50 text-redAlert hover:bg-redAlert hover:text-white text-[10px] cursor-pointer">×</button>
+                </div>
+            </div>
+
+            <div class="window-body p-4 space-y-4 text-xs">
+                <!-- Toggles -->
+                <div class="space-y-3">
+                    <!-- Camuflagem Ótica -->
+                    <div class="flex items-center justify-between p-2.5 rounded bg-black/40 border border-phosphor/25">
+                        <div>
+                            <div class="font-bold text-phosphor">Camuflagem Ótica do Setor</div>
+                            <div class="text-[10px] text-phosphor/60">Distorção holográfica ativa nas câmaras externas</div>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" checked onchange="toggleSystem('Camuflagem Ótica', this.checked)" class="sr-only peer">
+                            <div class="w-10 h-5 bg-obsidian border border-phosphor/50 rounded-full peer peer-checked:bg-phosphor/30 peer-checked:border-phosphor after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-phosphor/70 after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5 peer-checked:after:bg-phosphor"></div>
+                        </label>
+                    </div>
+
+                    <!-- Limpeza de Rastos -->
+                    <div class="flex items-center justify-between p-2.5 rounded bg-black/40 border border-phosphor/25">
+                        <div>
+                            <div class="font-bold text-phosphor">Limpeza Automática de Rastos</div>
+                            <div class="text-[10px] text-phosphor/60">Sobrescreve logs de IP a cada 12 segundos</div>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" checked onchange="toggleSystem('Limpeza de Rastos', this.checked)" class="sr-only peer">
+                            <div class="w-10 h-5 bg-obsidian border border-phosphor/50 rounded-full peer peer-checked:bg-phosphor/30 peer-checked:border-phosphor after:content-[''] after:top-[2px] after:left-[2px] after:bg-phosphor/70 after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5 peer-checked:after:bg-phosphor"></div>
+                        </label>
+                    </div>
+
+                    <!-- Satélite Orbital -->
+                    <div class="flex items-center justify-between p-2.5 rounded bg-black/40 border border-phosphor/25">
+                        <div>
+                            <div class="font-bold text-amberAlert">Uplink Satélite SENTINELA-04</div>
+                            <div class="text-[10px] text-phosphor/60">Vigilância térmica em órbita geoestacionária</div>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" onchange="toggleSystem('Satélite SENTINELA-04', this.checked)" class="sr-only peer">
+                            <div class="w-10 h-5 bg-obsidian border border-amberAlert/50 rounded-full peer peer-checked:bg-amberAlert/30 peer-checked:border-amberAlert after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-amberAlert/70 after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5 peer-checked:after:bg-amberAlert"></div>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Botão de Autodestruição -->
+                <div class="pt-2 border-t border-redAlert/30">
+                    <div id="destruct-box" class="p-3 rounded border border-redAlert/50 bg-redAlert/10 flex flex-col sm:flex-row items-center justify-between gap-3">
+                        <div>
+                            <div class="text-redAlert font-bold tracking-wider uppercase flex items-center gap-1.5">
+                                <span class="w-2 h-2 rounded-full bg-redAlert animate-ping"></span>
+                                Protocolo de Autodestruição
+                            </div>
+                            <div id="destruct-status" class="text-[10px] text-redAlert/80">
+                                Estado: EM ESPERA (Requer confirmação dupla)
+                            </div>
+                        </div>
+                        <button id="destruct-btn" onclick="toggleSelfDestruct()" class="px-3 py-1.5 rounded bg-redAlert/20 hover:bg-redAlert text-redAlert hover:text-white border border-redAlert font-bold uppercase tracking-wider text-[11px] transition cursor-pointer whitespace-nowrap">
+                            Iniciar Contagem
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- JANELA 3: TERMINAL DE COMANDOS INTERATIVO                       -->
+        <!-- =============================================================== -->
+        <section id="win-terminal" class="window-panel lg:col-span-7 border border-phosphor/50 bg-black/95 rounded-md shadow-[0_0_25px_rgba(0,255,102,0.08)] flex flex-col overflow-hidden transition-all">
+            <div class="bg-phosphor/15 border-b border-phosphor/40 px-3 py-1.5 flex items-center justify-between select-none">
+                <div class="flex items-center gap-2 text-xs font-bold tracking-wider">
+                    <span>&gt;_</span>
+                    <span>TERMINAL QUÂNTICO // bash-omega9</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <button onclick="minimizeWindow('win-terminal')" class="w-5 h-5 flex items-center justify-center rounded border border-phosphor/40 hover:bg-phosphor/20 text-[10px] cursor-pointer">_</button>
+                    <button onclick="toggleMaximize('win-terminal')" class="w-5 h-5 flex items-center justify-center rounded border border-phosphor/40 hover:bg-phosphor/20 text-[10px] cursor-pointer">□</button>
+                    <button onclick="closeWindow('win-terminal')" class="w-5 h-5 flex items-center justify-center rounded border border-redAlert/50 text-redAlert hover:bg-redAlert hover:text-white text-[10px] cursor-pointer">×</button>
+                </div>
+            </div>
+
+            <div class="window-body flex flex-col h-[280px] p-3 font-mono text-xs">
+                <div id="terminal-output" class="flex-1 overflow-y-auto space-y-1.5 pb-2 pr-1">
+                    <div class="text-phosphor/60">OMEGA-OS Kernel 9.4.2-quantum (x86_64)</div>
+                    <div class="text-phosphor/60">Ligação segura estabelecida via nó fantasma [LIS-09].</div>
+                    <div class="text-amberAlert">Escreva <span class="font-bold text-phosphor">help</span> para ver a lista de comandos disponíveis.</div>
+                </div>
+
+                <!-- Linha de Input -->
+                <div class="flex items-center gap-2 pt-2 border-t border-phosphor/30">
+                    <span class="text-phosphor font-bold whitespace-nowrap">agente@omega-9:~$</span>
+                    <input 
+                        type="text" 
+                        id="terminal-input" 
+                        autocomplete="off"
+                        placeholder="Escreva um comando (ex: help, aliens, status)..."
+                        class="flex-1 bg-transparent text-phosphor focus:outline-none placeholder:text-phosphor/30"
+                    >
+                </div>
+            </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- JANELA 4: MONITOR DE TRÁFEGO ENCRIPTADO EM TEMPO REAL           -->
+        <!-- =============================================================== -->
+        <section id="win-monitor" class="window-panel lg:col-span-5 border border-phosphor/50 bg-[#040906]/90 rounded-md shadow-[0_0_25px_rgba(0,255,102,0.08)] flex flex-col overflow-hidden transition-all">
+            <div class="bg-phosphor/15 border-b border-phosphor/40 px-3 py-1.5 flex items-center justify-between select-none">
+                <div class="flex items-center gap-2 text-xs font-bold tracking-wider">
+                    <span class="w-2 h-2 rounded-full bg-phosphor animate-pulse"></span>
+                    <span>MONITOR DE TRÁFEGO ENCRIPTADO</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <button onclick="minimizeWindow('win-monitor')" class="w-5 h-5 flex items-center justify-center rounded border border-phosphor/40 hover:bg-phosphor/20 text-[10px] cursor-pointer">_</button>
+                    <button onclick="toggleMaximize('win-monitor')" class="w-5 h-5 flex items-center justify-center rounded border border-phosphor/40 hover:bg-phosphor/20 text-[10px] cursor-pointer">□</button>
+                    <button onclick="closeWindow('win-monitor')" class="w-5 h-5 flex items-center justify-center rounded border border-redAlert/50 text-redAlert hover:bg-redAlert hover:text-white text-[10px] cursor-pointer">×</button>
+                </div>
+            </div>
+
+            <div class="window-body p-3 h-[280px] flex flex-col">
+                <div class="flex justify-between text-[10px] text-amberAlert border-b border-phosphor/20 pb-1.5 mb-2">
+                    <span>FLUXO: 4.82 TB/s</span>
+                    <span>PACOTES INTERCETADOS: <span id="packet-count">1042</span></span>
+                </div>
+                <div id="traffic-log" class="flex-1 overflow-y-auto font-mono text-[11px] space-y-1 pr-1 text-phosphor/85">
+                    <!-- Logs injetados dinamicamente por JS -->
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- 4. BARRA DE TAREFAS INFERIOR (TASKBAR)                                -->
+    <!-- ===================================================================== -->
+    <footer class="sticky bottom-0 z-40 bg-[#040906]/95 border-t border-phosphor/40 px-3 py-1.5 flex items-center justify-between text-[11px]">
+        <div class="flex items-center gap-2 overflow-x-auto">
+            <button onclick="restoreWindow('win-dossiers')" class="px-2.5 py-1 rounded bg-phosphor/10 border border-phosphor/40 hover:bg-phosphor/25 transition whitespace-nowrap cursor-pointer">
+                [1] Dossiês
+            </button>
+            <button onclick="restoreWindow('win-controls')" class="px-2.5 py-1 rounded bg-phosphor/10 border border-phosphor/40 hover:bg-phosphor/25 transition whitespace-nowrap cursor-pointer">
+                [2] Controlo
+            </button>
+            <button onclick="restoreWindow('win-terminal')" class="px-2.5 py-1 rounded bg-phosphor/10 border border-phosphor/40 hover:bg-phosphor/25 transition whitespace-nowrap cursor-pointer">
+                [3] Terminal
+            </button>
+            <button onclick="restoreWindow('win-monitor')" class="px-2.5 py-1 rounded bg-phosphor/10 border border-phosphor/40 hover:bg-phosphor/25 transition whitespace-nowrap cursor-pointer">
+                [4] Tráfego
+            </button>
+        </div>
+
+        <div class="hidden sm:flex items-center gap-3 text-phosphor/70">
+            <span>UTILIZADOR: <strong class="text-phosphor">AGENTE-X</strong></span>
+            <button onclick="lockSystem()" class="px-2 py-0.5 rounded border border-redAlert/60 text-redAlert hover:bg-redAlert hover:text-white transition cursor-pointer">
+                BLOQUEAR
+            </button>
+        </div>
+    </footer>
+
+    <!-- ===================================================================== -->
+    <!-- JAVASCRIPT: LÓGICA DO SISTEMA OPERATIVO                               -->
+    <!-- ===================================================================== -->
+    <script>
+        /* ---------------- 1. RELÓGIO EM TEMPO REAL ---------------- */
+        function updateClocks() {
+            const now = new Date();
+            document.getElementById('clock-local').textContent = now.toLocaleTimeString('pt-PT');
+            document.getElementById('clock-utc').textContent = now.toISOString().substr(11, 8) + ' UTC';
+        }
+        setInterval(updateClocks, 1000);
+        updateClocks();
+
+        /* ---------------- 2. AUTENTICAÇÃO ---------------- */
+        function fillCode(code) {
+            document.getElementById('access-code').value = code;
+        }
+
+        function verifyAccess() {
+            const input = document.getElementById('access-code').value.trim().toUpperCase();
+            const err = document.getElementById('auth-error');
+            if (input === 'OMEGA-9' || input === 'OMEGA9' || input === 'AREA51') {
+                err.classList.add('hidden');
+                unlockSystem('Autenticação quântica bem-sucedida. Bem-vindo, Agente.');
+            } else {
+                err.classList.remove('hidden');
+            }
+        }
+
+        function bypassAccess() {
+            unlockSystem('AVISO: Acesso de emergência (Bypass) registado.');
+        }
+
+        function unlockSystem(msg) {
+            const auth = document.getElementById('auth-screen');
+            auth.style.opacity = '0';
+            auth.style.transition = 'opacity 0.5s ease';
+            setTimeout(() => {
+                auth.classList.add('hidden');
+                auth.style.opacity = '1';
+                showSystemToast(msg);
+            }, 450);
+        }
+
+        function lockSystem() {
+            document.getElementById('access-code').value = '';
+            document.getElementById('auth-screen').classList.remove('hidden');
+        }
+
+        document.getElementById('access-code').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') verifyAccess();
+        });
+
+        /* ---------------- 3. NOTIFICAÇÕES (TOAST) ---------------- */
+        let toastTimer;
+        function showSystemToast(msg) {
+            const toast = document.getElementById('sys-toast');
+            document.getElementById('sys-toast-msg').textContent = msg;
+            toast.classList.remove('hidden');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 3500);
+        }
+
+        /* ---------------- 4. GESTÃO DE JANELAS ---------------- */
+        function minimizeWindow(id) {
+            const win = document.getElementById(id);
+            const body = win.querySelector('.window-body');
+            body.classList.toggle('hidden');
+        }
+
+        function toggleMaximize(id) {
+            const win = document.getElementById(id);
+            win.classList.toggle('window-maximized');
+        }
+
+        function closeWindow(id) {
+            const win = document.getElementById(id);
+            win.classList.add('hidden');
+            showSystemToast('Janela encerrada. Restaure através da barra inferior.');
+        }
+
+        function restoreWindow(id) {
+            const win = document.getElementById(id);
+            win.classList.remove('hidden');
+            win.querySelector('.window-body').classList.remove('hidden');
+        }
+
+        function restoreAllWindows() {
+            ['win-dossiers', 'win-controls', 'win-terminal', 'win-monitor'].forEach(restoreWindow);
+            showSystemToast('Todas as janelas operacionais foram restauradas.');
+        }
+
+        /* ---------------- 5. ABAS DE DOSSIÊS & TEXTO REDIGIDO ---------------- */
+        function switchDossier(tabId) {
+            document.querySelectorAll('.dossier-content').forEach(el => el.classList.add('hidden'));
+            document.querySelectorAll('.dossier-tab').forEach(el => {
+                el.classList.remove('bg-phosphor/20', 'font-bold', 'text-phosphor');
+                el.classList.add('text-phosphor/70');
+            });
+
+            document.getElementById('content-' + tabId).classList.remove('hidden');
+            const activeTab = document.getElementById('tab-' + tabId);
+            activeTab.classList.add('bg-phosphor/20', 'font-bold', 'text-phosphor');
+            activeTab.classList.remove('text-phosphor/70');
+        }
+
+        function revealAllRedacted() {
+            document.querySelectorAll('.redacted').forEach(el => el.classList.add('revealed'));
+            showSystemToast('Todos os blocos confidenciais foram desclassificados temporariamente.');
+        }
+
+        /* ---------------- 6. PAINEL DE CONTROLO & AUTODESTRUIÇÃO ---------------- */
+        function toggleSystem(name, state) {
+            showSystemToast(`${name}: ${state ? 'ATIVADO' : 'DESATIVADO'}`);
+        }
+
+        let destructInterval = null;
+        let destructSeconds = 15;
+
+        function toggleSelfDestruct() {
+            const btn = document.getElementById('destruct-btn');
+            const status = document.getElementById('destruct-status');
+            const badge = document.getElementById('threat-badge');
+
+            if (destructInterval) {
+                // Cancelar autodestruição
+                clearInterval(destructInterval);
+                destructInterval = null;
+                destructSeconds = 15;
+                document.body.classList.remove('self-destruct-active');
+                btn.textContent = 'Iniciar Contagem';
+                status.textContent = 'Estado: CANCELADO PELO OPERADOR';
+                badge.textContent = 'AMEAÇA: ÂMBAR';
+                badge.className = 'px-2 py-0.5 rounded bg-amberAlert/15 border border-amberAlert/60 text-amberAlert font-bold tracking-wider';
+                showSystemToast('Protocolo de autodestruição abortado com sucesso.');
+            } else {
+                // Iniciar autodestruição
+                document.body.classList.add('self-destruct-active');
+                btn.textContent = 'ABORTAR AGORA';
+                badge.textContent = 'AMEAÇA: CRÍTICA';
+                badge.className = 'px-2 py-0.5 rounded bg-redAlert/30 border border-redAlert text-redAlert font-bold tracking-wider animate-pulse';
+                status.innerHTML = `<strong class="text-redAlert">DETONAÇÃO EM ${destructSeconds}s...</strong>`;
+
+                destructInterval = setInterval(() => {
+                    destructSeconds--;
+                    if (destructSeconds <= 0) {
+                        clearInterval(destructInterval);
+                        destructInterval = null;
+                        status.innerHTML = `<strong class="text-redAlert">SIMULAÇÃO CONCLUÍDA — DADOS LIMPOS.</strong>`;
+                        btn.textContent = 'Reiniciar';
+                        showSystemToast('Limpeza quântica simulada concluída.');
+                    } else {
+                        status.innerHTML = `<strong class="text-redAlert">DETONAÇÃO EM ${destructSeconds}s...</strong>`;
+                    }
+                }, 1000);
+            }
+        }
+
+        /* ---------------- 7. TERMINAL DE COMANDOS ---------------- */
+        const termInput = document.getElementById('terminal-input');
+        const termOutput = document.getElementById('terminal-output');
+
+        function appendTermLine(text, colorClass = 'text-phosphor') {
+            const div = document.createElement('div');
+            div.className = colorClass;
+            div.innerHTML = text;
+            termOutput.appendChild(div);
+            termOutput.scrollTop = termOutput.scrollHeight;
+        }
+
+        function focusTerminalWithHelp() {
+            restoreWindow('win-terminal');
+            termInput.focus();
+            executeCommand('help');
+        }
+
+        function executeCommand(rawCmd) {
+            const cmd = rawCmd.trim().toLowerCase();
+            if (!cmd) return;
+
+            appendTermLine(`<span class="text-phosphor/60">agente@omega-9:~$</span> ${cmd}`, 'text-white');
+
+            switch (cmd) {
+                case 'help':
+                    appendTermLine(`Comandos disponíveis:`, 'text-amberAlert font-bold');
+                    appendTermLine(`  • <span class="text-white">status</span>        — Estado geral do complexo Omega-9`);
+                    appendTermLine(`  • <span class="text-white">whoami</span>        — Identidade encriptada atual`);
+                    appendTermLine(`  • <span class="text-white">decrypt</span>       — Revela todos os blocos [REDIGIDO]`);
+                    appendTermLine(`  • <span class="text-white">aliens</span>        — Resumo da atividade biológica no Nível -9`);
+                    appendTermLine(`  • <span class="text-white">self-destruct</span> — Ativa/cancela o protocolo de emergência`);
+                    appendTermLine(`  • <span class="text-white">clear</span>         — Limpa o ecrã do terminal`);
+                    break;
+                case 'status':
+                    appendTermLine(`[OK] Integridade do Bunker: 100% | Túnel Quântico: ATIVO | Satélite: Órbita Baixa`);
+                    break;
+                case 'whoami':
+                    appendTermLine(`ID: AGENTE-X // Autorização: NÍVEL 5 (OLHOS APENAS) // Origem: Santa Luzia, PT`);
+                    break;
+                case 'decrypt':
+                    revealAllRedacted();
+                    appendTermLine(`[SUCESSO] Todos os dossiês classificados foram desbloqueados na janela lateral.`, 'text-amberAlert');
+                    break;
+                case 'aliens':
+                    appendTermLine(`[DADO RESTRITO] 1 entidade em estase no Setor 51-PT. Padrão de sinal: números primos.`, 'text-amberAlert');
+                    break;
+                case 'self-destruct':
+                    toggleSelfDestruct();
+                    appendTermLine(`[ALERTA] Comando de autodestruição alternado.`, 'text-redAlert');
+                    break;
+                case 'clear':
+                    termOutput.innerHTML = '';
+                    break;
+                default:
+                    appendTermLine(`Comando desconhecido: '${cmd}'. Escreva 'help' para ajuda.`, 'text-redAlert');
+            }
+        }
+
+        termInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                executeCommand(termInput.value);
+                termInput.value = '';
+            }
+        });
+
+        /* ---------------- 8. MONITOR DE TRÁFEGO EM TEMPO REAL ---------------- */
+        const trafficLog = document.getElementById('traffic-log');
+        const packetCounter = document.getElementById('packet-count');
+        let packetTotal = 1042;
+
+        const sampleLogs = [
+            'AES-4096 // NÓ LIS-09 -> REY-04 [PACOTE OK]',
+            'QUANTUM_SYNC // Desvio de fase: 0.0004ms',
+            'FIREWALL // Tentativa de scan bloqueada: 194.65.xx.xx',
+            'SAT_UPLINK // Telemetria recebida de SENTINELA-04',
+            'CIPHER // Rotação de chaves Kyber-1024 concluída',
+            'DEEP_SPACE // Ruído de fundo em 1420.405 MHz (Linha do Hidrogénio)',
+            'TOR_RELAY // Túnel fantasma renovado com sucesso'
+        ];
+
+        function pushTrafficLog() {
+            const now = new Date().toISOString().substr(11, 8);
+            const msg = sampleLogs[Math.floor(Math.random() * sampleLogs.length)];
+            const isWarn = msg.includes('bloqueada') || msg.includes('DEEP_SPACE');
+
+            const line = document.createElement('div');
+            line.className = isWarn ? 'text-amberAlert' : 'text-phosphor/80';
+            line.textContent = `[${now}] ${msg}`;
+            trafficLog.appendChild(line);
+
+            // Manter no máximo 25 linhas
+            if (trafficLog.children.length > 25) {
+                trafficLog.removeChild(trafficLog.firstChild);
+            }
+            trafficLog.scrollTop = trafficLog.scrollHeight;
+
+            packetTotal += Math.floor(Math.random() * 5) + 1;
+            packetCounter.textContent = packetTotal;
+        }
+
+        // Preencher logs iniciais e iniciar loop
+        for (let i = 0; i < 6; i++) pushTrafficLog();
+        setInterval(pushTrafficLog, 1800);
+    </script>
+</body>
+</html>
